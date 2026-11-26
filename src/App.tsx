@@ -4,12 +4,14 @@ import {
   BiomeId,
   CityPolicies,
   CityState,
+  FestivalType,
   MapSizeOption,
   OverlayMode,
   QualityPreset,
   TaxRates,
   TileData,
   TimeOfDayMode,
+  VisualStyle,
   WeatherType,
 } from './types/game';
 import { generateWorld, resolveWorldParams } from './game/worldGen';
@@ -19,6 +21,7 @@ import {
   recomputeCityStats,
   recomputeConnectivity,
   repayLoan,
+  startFestival,
   stepSimulation,
   takeLoan,
 } from './game/simulation';
@@ -56,6 +59,8 @@ function hydrateCity(parsed: CityState): CityState {
   }
   if (!parsed.weather) parsed.weather = 'cerah';
   if (typeof parsed.weatherAuto !== 'boolean') parsed.weatherAuto = true;
+  if (!parsed.activeFestival) parsed.activeFestival = 'none';
+  if (typeof parsed.festivalTicksLeft !== 'number') parsed.festivalTicksLeft = 0;
   if (!parsed.config.districtName) parsed.config.districtName = 'Kecamatan Merdeka';
   for (const t of parsed.grid) {
     if (typeof t.hasRail !== 'boolean') t.hasRail = false;
@@ -106,6 +111,7 @@ export function App() {
   activeToolRef.current = activeTool;
 
   const [overlayMode, setOverlayMode] = useState<OverlayMode>('none');
+  const [visualStyle, setVisualStyle] = useState<VisualStyle>('watercolor');
   const [selectedTile, setSelectedTile] = useState<TileData | null>(null);
   const [modal, setModal] = useState<
     'seed' | 'finance' | 'utilities' | 'policies' | 'news' | 'settings' | null
@@ -197,6 +203,10 @@ export function App() {
   useEffect(() => {
     sceneRef.current?.setOverlayMode(overlayMode);
   }, [overlayMode]);
+
+  useEffect(() => {
+    sceneRef.current?.setVisualStyle(visualStyle);
+  }, [visualStyle]);
 
   useEffect(() => {
     if (showHome || city.speed === 0) return;
@@ -342,6 +352,17 @@ export function App() {
     setCity({ ...cur });
   };
 
+  const handleStartFestival = (kind: Exclude<FestivalType, 'none'>) => {
+    const cur = cityRef.current;
+    const res = startFestival(cur, kind);
+    if (res.ok) {
+      soundFX.playCoin();
+      setCity({ ...cur });
+    } else if (res.message) {
+      showToast(res.message);
+    }
+  };
+
   const handleExportPostcard = () => {
     if (!sceneRef.current) return;
     const dataUrl = sceneRef.current.capturePostcardDataUrl(cityRef.current);
@@ -392,7 +413,11 @@ export function App() {
           <LeftRail
             unreadAdvisors={city.advisors.length}
             overlayMode={overlayMode}
+            visualStyle={visualStyle}
             onChangeOverlay={setOverlayMode}
+            onToggleVisualStyle={() =>
+              setVisualStyle((prev) => (prev === 'watercolor' ? 'blueprint' : 'watercolor'))
+            }
             onOpenSeed={() => setModal('seed')}
             onOpenFinance={() => setModal('finance')}
             onOpenUtilities={() => setModal('utilities')}
@@ -455,6 +480,7 @@ export function App() {
             setCity({ ...cur });
           }}
           onTogglePolicy={handleTogglePolicy}
+          onStartFestival={handleStartFestival}
           onClose={() => setModal(null)}
         />
       )}

@@ -129,6 +129,36 @@ export const RAIL_DEF = {
   upkeepPerTile: 5,
 };
 
+export const ROUNDABOUT_DEF = {
+  name: 'Bundaran Kota (2×2)',
+  cost: 1200,
+  description: 'Persimpangan bundaran 2×2 berair mancur untuk mengurai kemacetan di jalur padat.',
+};
+
+export const FESTIVAL_CATALOG: Record<
+  'pasar_malam' | 'festival_17an' | 'layang_layang',
+  { name: string; description: string; cost: number; durationTicks: number }
+> = {
+  pasar_malam: {
+    name: 'Pasar Malam Nusantara',
+    description: 'Tenda warna-warni & lampion di Alun-Alun (+10% Kepuasan, +35% Wisata).',
+    cost: 650,
+    durationTicks: 18,
+  },
+  festival_17an: {
+    name: 'Pesta Rakyat 17-an',
+    description: 'Kemeriahan umbul-umbul & lomba warga di Balai Kota & Sekolah (+12% Kepuasan).',
+    cost: 750,
+    durationTicks: 18,
+  },
+  layang_layang: {
+    name: 'Festival Layang-Layang',
+    description: 'Layang-layang sketsa menghiasi langit kota (+8% Kepuasan, +25% Wisata).',
+    cost: 550,
+    durationTicks: 18,
+  },
+};
+
 export const ZONE_INFO: Record<
   ZoneType,
   { id: ZoneType; code: string; name: string; cost: number; color: string; description: string }

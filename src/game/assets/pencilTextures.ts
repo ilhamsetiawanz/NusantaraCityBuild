@@ -14,6 +14,7 @@ let cachedPaperGrain: THREE.CanvasTexture | null = null;
 let cachedTerrainPaper: THREE.CanvasTexture | null = null;
 let cachedWaterTex: THREE.CanvasTexture | null = null;
 const roadTextureCache = new Map<string, THREE.CanvasTexture>();
+const roundaboutTextureCache = new Map<number, THREE.CanvasTexture>();
 const railTextureCache = new Map<string, THREE.CanvasTexture>();
 const zoneTextureCache = new Map<ZoneType, THREE.CanvasTexture>();
 
@@ -517,5 +518,60 @@ export function getCityNameBannerTexture(cityName: string): THREE.CanvasTexture 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   nameBannerCache.set(clean, tex);
+  return tex;
+}
+
+/**
+ * Hand-drawn 2x2 Roundabout corner tile textures (0:NW, 1:NE, 2:SW, 3:SE).
+ */
+export function getRoundaboutCornerTexture(corner: 0 | 1 | 2 | 3): THREE.CanvasTexture {
+  const cached = roundaboutTextureCache.get(corner);
+  if (cached) return cached;
+
+  const size = 128;
+  const [canvas, ctx] = createCanvas(size, size);
+
+  ctx.fillStyle = '#ddd4c2';
+  ctx.fillRect(0, 0, size, size);
+
+  // Center of the 2x2 roundabout lies at one corner of this tile
+  const cx = corner === 0 || corner === 2 ? size : 0;
+  const cy = corner === 0 || corner === 1 ? size : 0;
+
+  // Outer ink curb arc
+  ctx.fillStyle = '#2d241c';
+  ctx.beginPath();
+  ctx.arc(cx, cy, 118, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Road asphalt ring
+  ctx.fillStyle = '#6f6a64';
+  ctx.beginPath();
+  ctx.arc(cx, cy, 112, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Dashed circular lane divider
+  ctx.strokeStyle = '#f4eedf';
+  ctx.lineWidth = 3;
+  ctx.setLineDash([10, 9]);
+  ctx.beginPath();
+  ctx.arc(cx, cy, 82, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Inner park island curb + grass
+  ctx.fillStyle = '#2d241c';
+  ctx.beginPath();
+  ctx.arc(cx, cy, 52, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#7ea862';
+  ctx.beginPath();
+  ctx.arc(cx, cy, 47, 0, Math.PI * 2);
+  ctx.fill();
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  roundaboutTextureCache.set(corner, tex);
   return tex;
 }

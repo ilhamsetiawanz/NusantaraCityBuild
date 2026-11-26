@@ -3,10 +3,19 @@ import {
   AdvisorMessage,
   BuildingId,
   CityState,
+  FestivalType,
   TileData,
   ZoneType,
 } from '../types/game';
-import { BUILDING_CATALOG, RAIL_DEF, ROAD_CATALOG, ZONE_INFO, formatRupiah } from './catalog';
+import {
+  BUILDING_CATALOG,
+  FESTIVAL_CATALOG,
+  RAIL_DEF,
+  ROAD_CATALOG,
+  ROUNDABOUT_DEF,
+  ZONE_INFO,
+  formatRupiah,
+} from './catalog';
 
 const DIRS: Array<[number, number]> = [
   [0, -1], // 0: North (-Z)
@@ -196,6 +205,7 @@ export function applyToolOnTiles(
         if (tile.zone) tile.zone = null;
         if (tile.road) {
           tile.road = null;
+          tile.roundaboutCorner = null;
           tile.roadConnected = false;
           tile.trafficLoad = 0;
         }
@@ -243,6 +253,7 @@ export function applyToolOnTiles(
       if (!state.config.sandbox) state.metrics.money -= cost;
       totalCost += cost;
       tile.road = tool.roadType;
+      tile.roundaboutCorner = null;
       tile.isBridge = water;
       tile.zone = null;
       tile.tree = null;
@@ -251,6 +262,40 @@ export function applyToolOnTiles(
       }
       changed = true;
       continue;
+    }
+
+    if (tool.kind === 'roundabout') {
+      // 2x2 roundabout block anchored at (pos.x, pos.z)
+      const corners: Array<{ dx: number; dz: number; c: 0 | 1 | 2 | 3 }> = [
+        { dx: 0, dz: 0, c: 0 },
+        { dx: 1, dz: 0, c: 1 },
+        { dx: 0, dz: 1, c: 2 },
+        { dx: 1, dz: 1, c: 3 },
+      ];
+      const targets = corners.map((k) => ({
+        tile: getTile(state, pos.x + k.dx, pos.z + k.dz),
+        c: k.c,
+      }));
+      if (targets.some((it) => !it.tile || it.tile.terrain === 'mountain' || it.tile.building || isWater(it.tile!))) {
+        lastError = 'Bundaran 2×2 butuh 4 petak daratan bebas bangunan.';
+        continue;
+      }
+      if (!state.config.sandbox && state.metrics.money < ROUNDABOUT_DEF.cost) {
+        lastError = `Kas kota tidak cukup untuk Bundaran (${formatRupiah(ROUNDABOUT_DEF.cost)}).`;
+        break;
+      }
+      if (!state.config.sandbox) state.metrics.money -= ROUNDABOUT_DEF.cost;
+      totalCost += ROUNDABOUT_DEF.cost;
+      for (const it of targets) {
+        const t = it.tile!;
+        t.road = 'kota';
+        t.roundaboutCorner = it.c;
+        t.isBridge = false;
+        t.zone = null;
+        t.tree = null;
+      }
+      changed = true;
+      break;
     }
 
     if (tool.kind === 'rail') {
@@ -399,6 +444,30 @@ export function stepSimulation(state: CityState): void {
     if (state.weather === 'hujan' && prev !== 'hujan') {
       pushAdvisor(state, 'BMKG Daerah', 'Hujan tropis turun! Hasil sawah meningkat, waspadai genangan.', 'info');
     }
+  }
+
+  // Seasonal Festival lifecycle
+  if (state.activeFestival !== 'none') {
+    state.festivalTicksLeft = Math.max(0, state.festivalTicksLeft - 1);
+    if (state.festivalTicksLeft === 0) {
+      state.activeFestival = 'none';
+      pushAdvisor(state, 'Dinas Pariwisata', 'Festival kota telah usai dengan meriah!', 'info');
+    }
+  } else if (state.metrics.population >= 25 && state.tick % 56 === 0) {
+    const list: Array<'pasar_malam' | 'festival_17an' | 'layang_layang'> = [
+      'pasar_malam',
+      'festival_17an',
+      'layang_layang',
+    ];
+    const pick = list[(state.day + state.tick) % list.length];
+    state.activeFestival = pick;
+    state.festivalTicksLeft = FESTIVAL_CATALOG[pick].durationTicks;
+    pushAdvisor(
+      state,
+      'Dinas Pariwisata',
+      `Event ${FESTIVAL_CATALOG[pick].name} berlangsung di kota!`,
+      'good',
+    );
   }
 
   recomputeCityStats(state, true);
@@ -751,20 +820,24 @@ export function recomputeCityStats(state: CityState, runGrowthAndFinance: boolea
   const safetyScore = houseCount === 0 ? 70 : Math.min(100, Math.round(35 + (safetyHits / houseCount) * 65));
   const parkBonus = houseCount === 0 ? 10 : Math.round(((parkHits + worshipHits) / (houseCount * 2)) * 20);
 
-  // Traffic load simulation (relieved by Transit, Rail Stations, and Car Free Day!)
+  // Traffic load simulation (relieved by Transit, Rail Stations, Roundabouts, and Car Free Day!)
   let totalLoad = 0;
   let activeRoads = 0;
   const railRelief = stationCount > 0 && railCount >= 4 ? 0.78 : 1.0;
   const policyTrafficRelief = state.policies.carFreeDay ? 0.85 : 1.0;
+  const roundaboutCount = grid.filter((t) => t.roundaboutCorner === 0).length;
+  const roundaboutRelief = roundaboutCount > 0 ? Math.max(0.72, 1 - roundaboutCount * 0.08) : 1.0;
   const baseTraffic = (population + jobs) / Math.max(8, roadCount * 14);
   for (let i = 0; i < grid.length; i++) {
     const t = grid[i];
     if (!t.road) continue;
     const def = ROAD_CATALOG[t.road];
     const transitRelief = tileCoverage[i] & 32 ? 0.68 : 1.0;
+    const localRoundabout = t.roundaboutCorner !== null && t.roundaboutCorner !== undefined ? 0.65 : 1.0;
     const load = Math.min(
       1,
-      (baseTraffic * transitRelief * railRelief * policyTrafficRelief * 28) / def.capacity,
+      (baseTraffic * transitRelief * railRelief * policyTrafficRelief * roundaboutRelief * localRoundabout * 28) /
+        def.capacity,
     );
     t.trafficLoad = load;
     totalLoad += load;
@@ -782,6 +855,14 @@ export function recomputeCityStats(state: CityState, runGrowthAndFinance: boolea
   const foodPenalty = population < 15 || foodRatio >= 0.7 ? 0 : 12;
   const utilPenalty = powerPenalty + waterPenalty + (wasteOk ? 0 : 10) + foodPenalty;
   const policyApprovalBonus = state.policies.carFreeDay ? 8 : 0;
+  const festivalApprovalBonus =
+    state.activeFestival === 'festival_17an'
+      ? 12
+      : state.activeFestival === 'pasar_malam'
+        ? 10
+        : state.activeFestival === 'layang_layang'
+          ? 8
+          : 0;
 
   const rawApproval =
     52 +
@@ -789,7 +870,8 @@ export function recomputeCityStats(state: CityState, runGrowthAndFinance: boolea
     (educationScore - 50) * 0.2 +
     (safetyScore - 50) * 0.2 +
     parkBonus +
-    policyApprovalBonus -
+    policyApprovalBonus +
+    festivalApprovalBonus -
     taxPenalty -
     utilPenalty;
   const approval = Math.max(10, Math.min(100, Math.round(rawApproval)));
@@ -833,7 +915,15 @@ export function recomputeCityStats(state: CityState, runGrowthAndFinance: boolea
   // Tourism & Policies Finance
   const weatherTourMult = state.weather === 'cerah' ? 1.15 : state.weather === 'mendung' ? 1.0 : 0.85;
   const policyTourMult = state.policies.wisataBudaya ? 1.45 : 1.0;
-  const tourists = Math.round(tourismBase * weatherTourMult * policyTourMult);
+  const festivalTourMult =
+    state.activeFestival === 'pasar_malam'
+      ? 1.35
+      : state.activeFestival === 'layang_layang'
+        ? 1.25
+        : state.activeFestival === 'festival_17an'
+          ? 1.2
+          : 1.0;
+  const tourists = Math.round(tourismBase * weatherTourMult * policyTourMult * festivalTourMult);
   const tourismIncome = Math.round(tourists * 4.5);
 
   const policyCost =
@@ -1042,4 +1132,24 @@ export function repayLoan(state: CityState, amount: number): boolean {
   state.metrics.money -= pay;
   state.metrics.loanAmount -= pay;
   return true;
+}
+
+export function startFestival(
+  state: CityState,
+  kind: Exclude<FestivalType, 'none'>,
+): { ok: boolean; message?: string } {
+  if (state.activeFestival !== 'none') {
+    return { ok: false, message: 'Ada festival lain yang sedang berlangsung.' };
+  }
+  const def = FESTIVAL_CATALOG[kind];
+  if (!state.config.sandbox && state.metrics.money < def.cost) {
+    return { ok: false, message: `Kas tidak cukup (butuh ${formatRupiah(def.cost)}).` };
+  }
+  if (!state.config.sandbox) state.metrics.money -= def.cost;
+  state.activeFestival = kind;
+  state.festivalTicksLeft = def.durationTicks;
+  pushAdvisor(state, 'Dinas Pariwisata', `${def.name} resmi dibuka! Warga bersukacita.`, 'good');
+  recomputeCityStats(state, false);
+  state.version++;
+  return { ok: true };
 }

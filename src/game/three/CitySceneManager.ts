@@ -6,6 +6,7 @@ import {
   QualityPreset,
   TileData,
   TreeType,
+  VisualStyle,
 } from '../../types/game';
 import { BIOME_CATALOG, BUILDING_CATALOG } from '../catalog';
 import { computeLPath, getRailMask, getRoadMask, getTile, isWater } from '../simulation';
@@ -15,6 +16,7 @@ import {
   getPaperGrainTexture,
   getRailTexture,
   getRoadTexture,
+  getRoundaboutCornerTexture,
   getTerrainSketchTexture,
   getWaterSketchTexture,
   getZoneTexture,
@@ -93,6 +95,20 @@ export class CitySceneManager {
   private floodOverlayMesh: THREE.InstancedMesh;
   private fireHazardMesh: THREE.InstancedMesh;
   private firePositions: Array<{ x: number; y: number; z: number }> = [];
+
+  // Visual Style (Watercolor vs Architect Blueprint)
+  private visualStyle: VisualStyle = 'watercolor';
+  private terrainMatRef: THREE.MeshStandardMaterial | null = null;
+  private blueprintGrid: THREE.GridHelper | null = null;
+
+  // Mini City Life: Pedestrians, Clouds, Festivals & Kites (all single InstancedMesh)
+  private pedestrianMesh: THREE.InstancedMesh;
+  private pedestrians: Array<{ wx: number; wz: number; y: number; phase: number; dx: number; dz: number; color: number }> = [];
+  private cloudMesh: THREE.InstancedMesh;
+  private clouds: Array<{ x: number; y: number; z: number; sx: number; sz: number; speed: number }> = [];
+  private festivalPropsMesh: THREE.InstancedMesh;
+  private kiteMesh: THREE.InstancedMesh;
+  private kiteAnchors: Array<{ x: number; y: number; z: number; phase: number; color: number }> = [];
 
   // Hand-drawn pencil rain (1 draw call, pre-allocated buffer)
   private rainLines: THREE.LineSegments;
@@ -288,6 +304,55 @@ export class CitySceneManager {
     this.fireHazardMesh.count = 0;
     this.scene.add(this.floodOverlayMesh, this.fireHazardMesh);
 
+    // Sidewalk Pedestrians (up to 64 tiny colorful sketch figures)
+    this.pedestrianMesh = new THREE.InstancedMesh(
+      new THREE.CapsuleGeometry(0.07, 0.14, 3, 5),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, map: paper }),
+      64,
+    );
+    this.pedestrianMesh.count = 0;
+    this.scene.add(this.pedestrianMesh);
+
+    // Drifting Sketch Paper Clouds
+    this.cloudMesh = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(3.6, 0.42, 2.1),
+      new THREE.MeshStandardMaterial({
+        color: 0xfffaf0,
+        transparent: true,
+        opacity: 0.88,
+        roughness: 0.95,
+      }),
+      10,
+    );
+    this.cloudMesh.castShadow = false;
+    for (let i = 0; i < 10; i++) {
+      this.clouds.push({
+        x: (i - 5) * 9,
+        y: 14.5 + (i % 3) * 1.4,
+        z: ((i * 17) % 50) - 25,
+        sx: 0.8 + (i % 4) * 0.25,
+        sz: 0.8 + ((i + 2) % 3) * 0.25,
+        speed: 0.45 + (i % 3) * 0.2,
+      });
+    }
+    this.cloudMesh.count = 10;
+    this.scene.add(this.cloudMesh);
+
+    // Festival Tents & Flying Kites
+    this.festivalPropsMesh = new THREE.InstancedMesh(
+      new THREE.ConeGeometry(0.28, 0.36, 4),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, map: paper }),
+      48,
+    );
+    this.festivalPropsMesh.count = 0;
+    this.kiteMesh = new THREE.InstancedMesh(
+      new THREE.OctahedronGeometry(0.26, 0),
+      new THREE.MeshBasicMaterial({ color: 0xffffff }),
+      16,
+    );
+    this.kiteMesh.count = 0;
+    this.scene.add(this.festivalPropsMesh, this.kiteMesh);
+
     // Pencil Rain LineSegments
     this.rainPositions = new Float32Array(this.maxRainDrops * 6);
     const rainGeo = new THREE.BufferGeometry();
@@ -336,6 +401,23 @@ export class CitySceneManager {
     this.overlayMode = mode;
     if (this.stateRef) {
       this.rebuildOverlayInstances(this.stateRef);
+    }
+  }
+
+  public setVisualStyle(style: VisualStyle): void {
+    this.visualStyle = style;
+    if (this.terrainMatRef) {
+      if (style === 'blueprint') {
+        this.terrainMatRef.color.setHex(0xb4cde6);
+        this.terrainMatRef.vertexColors = false;
+      } else {
+        this.terrainMatRef.color.setHex(0xffffff);
+        this.terrainMatRef.vertexColors = true;
+      }
+      this.terrainMatRef.needsUpdate = true;
+    }
+    if (this.blueprintGrid) {
+      this.blueprintGrid.visible = style === 'blueprint';
     }
   }
 
@@ -460,6 +542,7 @@ export class CitySceneManager {
       this.rebuildStreetLampInstances(state);
       this.rebuildOverlayInstances(state);
       this.rebuildHazardInstances(state);
+      this.rebuildFestivalAndPedestrians(state);
       this.syncVehiclesPool(state);
       this.syncTrainsAndBoatsPool(state);
     }
@@ -586,15 +669,23 @@ export class CitySceneManager {
     geo.computeVertexNormals();
 
     const terrainMat = new THREE.MeshStandardMaterial({
-      vertexColors: true,
+      color: new THREE.Color(this.visualStyle === 'blueprint' ? 0xb4cde6 : 0xffffff),
+      vertexColors: this.visualStyle !== 'blueprint',
       map: getTerrainSketchTexture(),
       roughness: 0.96,
       metalness: 0.0,
     });
+    this.terrainMatRef = terrainMat;
 
     const terrainMesh = new THREE.Mesh(geo, terrainMat);
     terrainMesh.receiveShadow = true;
     this.terrainGroup.add(terrainMesh);
+
+    const gridHelper = new THREE.GridHelper(n * TILE_SIZE, n, 0x244970, 0x3b6591);
+    gridHelper.position.y = 0.23;
+    gridHelper.visible = this.visualStyle === 'blueprint';
+    this.blueprintGrid = gridHelper;
+    this.terrainGroup.add(gridHelper);
 
     const shorePoints: number[] = [];
     const hs = TILE_SIZE * 0.5;
@@ -1006,14 +1097,18 @@ export class CitySceneManager {
       if (tile.road) {
         seenRoads.add(i);
         const mask = getRoadMask(state, tile.x, tile.z);
-        const key = `${tile.road}:${mask}:${tile.isBridge ? 1 : 0}:${tile.elevation.toFixed(2)}`;
+        const rCorner = tile.roundaboutCorner ?? -1;
+        const key = `${tile.road}:${mask}:${rCorner}:${tile.isBridge ? 1 : 0}:${tile.elevation.toFixed(2)}`;
         const existing = this.roadMeshes.get(i);
         if (!existing || existing.key !== key) {
           if (existing) this.roadGroup.remove(existing.obj);
           const holder = new THREE.Group();
           holder.position.set(wx, tile.elevation + 0.025, wz);
 
-          const tex = getRoadTexture(tile.road, mask, tile.isBridge);
+          const tex =
+            tile.roundaboutCorner !== null && tile.roundaboutCorner !== undefined
+              ? getRoundaboutCornerTexture(tile.roundaboutCorner)
+              : getRoadTexture(tile.road, mask, tile.isBridge);
           const roadMat = new THREE.MeshStandardMaterial({
             map: tex,
             roughness: 0.94,
@@ -1023,6 +1118,26 @@ export class CitySceneManager {
           quad.rotation.x = -Math.PI / 2;
           quad.receiveShadow = true;
           holder.add(quad);
+
+          // Central roundabout monument / fountain anchored on NW corner (0)
+          if (tile.roundaboutCorner === 0) {
+            const fountainBase = new THREE.Mesh(
+              new THREE.CylinderGeometry(0.45, 0.52, 0.24, 10),
+              new THREE.MeshStandardMaterial({ color: 0xe8dec9, roughness: 0.9 }),
+            );
+            fountainBase.position.set(TILE_SIZE * 0.5, 0.14, TILE_SIZE * 0.5);
+            const fountainWater = new THREE.Mesh(
+              new THREE.CylinderGeometry(0.32, 0.32, 0.28, 10),
+              new THREE.MeshStandardMaterial({ color: 0x62adc4, roughness: 0.4 }),
+            );
+            fountainWater.position.set(TILE_SIZE * 0.5, 0.18, TILE_SIZE * 0.5);
+            const spire = new THREE.Mesh(
+              new THREE.ConeGeometry(0.14, 0.65, 6),
+              new THREE.MeshStandardMaterial({ color: 0xd9a441, roughness: 0.8 }),
+            );
+            spire.position.set(TILE_SIZE * 0.5, 0.58, TILE_SIZE * 0.5);
+            holder.add(fountainBase, fountainWater, spire);
+          }
 
           if (tile.isBridge) {
             const deck = new THREE.Mesh(
@@ -1459,7 +1574,12 @@ export class CitySceneManager {
       this.hemiLight.intensity = 0.78;
     }
 
-    if (state.weather === 'mendung') {
+    if (this.visualStyle === 'blueprint') {
+      this.tmpSkyColor.setHex(0xd6e6f5);
+      this.tmpDayColor.setHex(0xf2f8ff);
+      this.sunLight.intensity = 1.65;
+      this.hemiLight.intensity = 1.6;
+    } else if (state.weather === 'mendung') {
       this.tmpSkyColor.lerp(this.tmpColor.setHex(0xcbc8be), 0.32);
       this.sunLight.intensity *= 0.82;
     } else if (state.weather === 'hujan') {
@@ -1594,9 +1714,162 @@ export class CitySceneManager {
       this.updateLightingAndWeather(this.stateRef, dt, now);
     }
     this.updateVehicles(dt);
+    this.updateCityLife(dt, now);
 
     this.renderer.render(this.scene, this.camera);
   };
+
+  private rebuildFestivalAndPedestrians(state: CityState): void {
+    const n = state.config.gridSize;
+    // 1. Pedestrians along urban roads, markets, and parks
+    this.pedestrians = [];
+    const pedColors = [0xd45b47, 0x4b8ec2, 0xe2b144, 0x629e5a, 0xf2ebe0, 0x9b6db8];
+    for (let i = 0; i < state.grid.length && this.pedestrians.length < 64; i++) {
+      const t = state.grid[i];
+      const isWalkable =
+        t.road === 'kota' ||
+        t.road === 'protokol' ||
+        t.building?.id === 'alun_alun' ||
+        t.building?.id === 'pasar_rakyat' ||
+        t.building?.id === 'taman_kota' ||
+        t.building?.id === 'balai_kota';
+      if (!isWalkable) continue;
+      if ((t.x * 13 + t.z * 7) % 3 !== 0) continue;
+      const [wx, wz] = this.tileToWorld(n, t.x, t.z);
+      this.pedestrians.push({
+        wx,
+        wz,
+        y: t.elevation + 0.16,
+        phase: (i * 0.71) % (Math.PI * 2),
+        dx: (i % 2 === 0 ? 1 : 0) * 0.65,
+        dz: (i % 2 === 1 ? 1 : 0) * 0.65,
+        color: pedColors[i % pedColors.length],
+      });
+    }
+
+    // 2. Festival tents & flying kites
+    this.kiteAnchors = [];
+    if (state.activeFestival === 'none') {
+      this.festivalPropsMesh.count = 0;
+      this.kiteMesh.count = 0;
+      return;
+    }
+
+    let propCount = 0;
+    const festColors =
+      state.activeFestival === 'festival_17an'
+        ? [0xd93e35, 0xfaf5ea]
+        : [0xe05d44, 0xe8b546, 0x4fa3bd, 0x73b060];
+
+    for (let i = 0; i < state.grid.length; i++) {
+      const t = state.grid[i];
+      const isFestSpot =
+        t.building?.id === 'alun_alun' ||
+        t.building?.id === 'taman_kota' ||
+        t.building?.id === 'balai_kota' ||
+        t.building?.id === 'pasar_rakyat' ||
+        t.building?.id === 'sekolah';
+      if (!isFestSpot) continue;
+
+      const [wx, wz] = this.tileToWorld(n, t.x, t.z);
+      for (const [ox, oz] of [
+        [-0.58, 0.58],
+        [0.58, 0.58],
+      ]) {
+        if (propCount >= 48) break;
+        this.tmpObj.position.set(wx + ox, t.elevation + 0.2, wz + oz);
+        this.tmpObj.rotation.set(0, Math.PI / 4, 0);
+        this.tmpObj.scale.set(1, 1, 1);
+        this.tmpObj.updateMatrix();
+        this.festivalPropsMesh.setMatrixAt(propCount, this.tmpObj.matrix);
+        this.tmpColor.setHex(festColors[propCount % festColors.length]);
+        this.festivalPropsMesh.setColorAt(propCount, this.tmpColor);
+        propCount++;
+      }
+
+      if (
+        (state.activeFestival === 'layang_layang' || state.activeFestival === 'festival_17an') &&
+        this.kiteAnchors.length < 16
+      ) {
+        this.kiteAnchors.push({
+          x: wx,
+          y: t.elevation + 3.2 + (this.kiteAnchors.length % 3) * 0.7,
+          z: wz,
+          phase: this.kiteAnchors.length * 1.1,
+          color: festColors[this.kiteAnchors.length % festColors.length],
+        });
+      }
+    }
+
+    this.festivalPropsMesh.count = propCount;
+    this.festivalPropsMesh.instanceMatrix.needsUpdate = true;
+    if (this.festivalPropsMesh.instanceColor) this.festivalPropsMesh.instanceColor.needsUpdate = true;
+    if (this.kiteAnchors.length === 0) this.kiteMesh.count = 0;
+  }
+
+  private updateCityLife(dt: number, nowMs: number): void {
+    // 1. Drifting Sketch Clouds
+    const n = this.stateRef?.config.gridSize ?? 40;
+    const span = n * TILE_SIZE * 0.7;
+    for (let i = 0; i < this.clouds.length; i++) {
+      const c = this.clouds[i];
+      c.x += dt * c.speed;
+      if (c.x > span) c.x = -span;
+      this.tmpObj.position.set(c.x, c.y, c.z);
+      this.tmpObj.rotation.set(0, 0, 0);
+      this.tmpObj.scale.set(c.sx, 1, c.sz);
+      this.tmpObj.updateMatrix();
+      this.cloudMesh.setMatrixAt(i, this.tmpObj.matrix);
+    }
+    this.cloudMesh.instanceMatrix.needsUpdate = true;
+
+    // 2. Sidewalk Pedestrians
+    if (this.pedestrians.length > 0 && (this.stateRef?.speed ?? 1) > 0) {
+      const tSec = nowMs * 0.002;
+      for (let i = 0; i < this.pedestrians.length; i++) {
+        const p = this.pedestrians[i];
+        const sway = Math.sin(tSec + p.phase);
+        this.tmpObj.position.set(
+          p.wx + p.dx * sway + 0.68,
+          p.y + Math.abs(Math.sin(tSec * 2 + p.phase)) * 0.04,
+          p.wz + p.dz * sway + 0.68,
+        );
+        this.tmpObj.rotation.set(0, 0, 0);
+        this.tmpObj.scale.set(1, 1, 1);
+        this.tmpObj.updateMatrix();
+        this.pedestrianMesh.setMatrixAt(i, this.tmpObj.matrix);
+        this.tmpColor.setHex(p.color);
+        this.pedestrianMesh.setColorAt(i, this.tmpColor);
+      }
+      this.pedestrianMesh.count = this.pedestrians.length;
+      this.pedestrianMesh.instanceMatrix.needsUpdate = true;
+      if (this.pedestrianMesh.instanceColor) this.pedestrianMesh.instanceColor.needsUpdate = true;
+    } else if (this.pedestrians.length === 0) {
+      this.pedestrianMesh.count = 0;
+    }
+
+    // 3. Flying Festival Kites
+    if (this.kiteAnchors.length > 0) {
+      const tSec = nowMs * 0.0022;
+      for (let i = 0; i < this.kiteAnchors.length; i++) {
+        const k = this.kiteAnchors[i];
+        this.tmpObj.position.set(
+          k.x + Math.sin(tSec + k.phase) * 0.9,
+          k.y + Math.cos(tSec * 1.4 + k.phase) * 0.35,
+          k.z + Math.cos(tSec * 0.8 + k.phase) * 0.6,
+        );
+        this.tmpObj.rotation.set(0.4, tSec * 0.6 + k.phase, 0.25);
+        this.tmpObj.scale.set(1.1, 1.35, 0.3);
+        this.tmpObj.updateMatrix();
+        this.kiteMesh.setMatrixAt(i, this.tmpObj.matrix);
+        this.tmpColor.setHex(k.color);
+        this.kiteMesh.setColorAt(i, this.tmpColor);
+      }
+      this.kiteMesh.count = this.kiteAnchors.length;
+      this.kiteMesh.instanceMatrix.needsUpdate = true;
+      if (this.kiteMesh.instanceColor) this.kiteMesh.instanceColor.needsUpdate = true;
+    }
+  }
 
   private getTileAtClientPos(clientX: number, clientY: number): { x: number; z: number } | null {
     if (!this.stateRef) return null;
@@ -1611,6 +1884,14 @@ export class CitySceneManager {
 
   private getPreviewTiles(): Array<{ x: number; z: number }> {
     if (!this.hoverTile) return [];
+    if (this.activeTool.kind === 'roundabout') {
+      return [
+        { x: this.hoverTile.x, z: this.hoverTile.z },
+        { x: this.hoverTile.x + 1, z: this.hoverTile.z },
+        { x: this.hoverTile.x, z: this.hoverTile.z + 1 },
+        { x: this.hoverTile.x + 1, z: this.hoverTile.z + 1 },
+      ];
+    }
     if (this.isPainting && this.paintStartTile) {
       if (this.activeTool.kind === 'road' || this.activeTool.kind === 'rail') {
         const dx = Math.abs(this.hoverTile.x - this.paintStartTile.x);
@@ -1650,8 +1931,8 @@ export class CitySceneManager {
       const t = getTile(this.stateRef, pos.x, pos.z);
       if (!t) continue;
       let valid = true;
-      if (this.activeTool.kind === 'road' || this.activeTool.kind === 'rail') {
-        valid = t.terrain !== 'mountain' && !t.building;
+      if (this.activeTool.kind === 'road' || this.activeTool.kind === 'rail' || this.activeTool.kind === 'roundabout') {
+        valid = t.terrain !== 'mountain' && !t.building && (this.activeTool.kind !== 'roundabout' || !isWater(t));
       } else if (this.activeTool.kind === 'zone') {
         valid = !isWater(t) && t.terrain !== 'mountain' && t.terrain !== 'hill' && !t.road && !t.hasRail;
       } else if (this.activeTool.kind === 'building') {

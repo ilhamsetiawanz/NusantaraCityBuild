@@ -18,7 +18,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { CityState, TimeOfDayMode } from '../types/game';
-import { formatRupiah } from '../game/catalog';
+import { FESTIVAL_CATALOG, formatRupiah } from '../game/catalog';
 
 interface TopBarProps {
   state: CityState;
@@ -113,6 +113,22 @@ export const TopBar: React.FC<TopBarProps> = ({
             />
             <span>{metrics.approval}%</span>
           </div>
+
+          {state.activeFestival !== 'none' && (
+            <div
+              className="stat-item"
+              style={{
+                background: '#fce6bf',
+                border: '1.5px solid #2b221a',
+                borderRadius: 999,
+                padding: '1px 7px',
+                fontSize: 10,
+              }}
+              title="Event Musiman Nusantara Aktif"
+            >
+              🎉 {FESTIVAL_CATALOG[state.activeFestival].name}
+            </div>
+          )}
         </div>
       </div>
 

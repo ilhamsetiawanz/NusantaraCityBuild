@@ -241,6 +241,7 @@ export function generateWorld(config: WorldConfig): CityState {
         road: null,
         hasRail: false,
         isBridge: false,
+        roundaboutCorner: null,
         roadConnected: false,
         trafficLoad: 0,
         zone: null,
@@ -322,6 +323,8 @@ export function generateWorld(config: WorldConfig): CityState {
     timeMode: 'auto',
     weather: 'cerah',
     weatherAuto: true,
+    activeFestival: 'none',
+    festivalTicksLeft: 0,
     policies: {
       carFreeDay: false,
       bebasPlastik: false,

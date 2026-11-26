@@ -4,6 +4,7 @@ import {
   Camera,
   Coins,
   Compass,
+  DraftingCompass,
   Eye,
   MapPin,
   Newspaper,
@@ -14,12 +15,14 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import { OverlayMode } from '../types/game';
+import { OverlayMode, VisualStyle } from '../types/game';
 
 interface LeftRailProps {
   unreadAdvisors: number;
   overlayMode: OverlayMode;
+  visualStyle: VisualStyle;
   onChangeOverlay: (mode: OverlayMode) => void;
+  onToggleVisualStyle: () => void;
   onOpenSeed: () => void;
   onOpenFinance: () => void;
   onOpenUtilities: () => void;
@@ -45,7 +48,9 @@ const OVERLAY_OPTIONS: Array<{ id: OverlayMode; label: string }> = [
 export const LeftRail: React.FC<LeftRailProps> = ({
   unreadAdvisors,
   overlayMode,
+  visualStyle,
   onChangeOverlay,
+  onToggleVisualStyle,
   onOpenSeed,
   onOpenFinance,
   onOpenUtilities,
@@ -138,6 +143,13 @@ export const LeftRail: React.FC<LeftRailProps> = ({
             title="Potret Kartu Pos Sketsa (.png)"
           >
             <Camera size={14} color="#c85c3f" />
+          </button>
+          <button
+            onClick={onToggleVisualStyle}
+            className={`sketch-btn cam-mini ${visualStyle === 'blueprint' ? 'active' : ''}`}
+            title="Ganti Gaya Tampilan: Sketsa Warna / Cetak Biru Arsitek"
+          >
+            <DraftingCompass size={14} color="#2c5985" />
           </button>
         </div>
 

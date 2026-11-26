@@ -67,6 +67,7 @@ export type ActiveTool =
   | { kind: 'inspect' }
   | { kind: 'bulldoze' }
   | { kind: 'road'; roadType: RoadType }
+  | { kind: 'roundabout' }
   | { kind: 'rail' }
   | { kind: 'zone'; zoneType: ZoneType }
   | { kind: 'building'; buildingId: BuildingId };
@@ -76,6 +77,10 @@ export type TreeType = 'kelapa' | 'beringin' | 'cemara';
 export type OverlayMode = 'none' | 'traffic' | 'land_value' | 'services' | 'utilities';
 
 export type WeatherType = 'cerah' | 'mendung' | 'hujan';
+
+export type VisualStyle = 'watercolor' | 'blueprint';
+
+export type FestivalType = 'none' | 'pasar_malam' | 'festival_17an' | 'layang_layang';
 
 export interface CityPolicies {
   carFreeDay: boolean;
@@ -95,6 +100,7 @@ export interface TileData {
   road: RoadType | null;
   hasRail: boolean;
   isBridge: boolean;
+  roundaboutCorner?: 0 | 1 | 2 | 3 | null; // 0:NW, 1:NE, 2:SW, 3:SE of 2x2 roundabout
   roadConnected: boolean;
   trafficLoad: number; // 0..1
   zone: ZoneType | null;
@@ -200,6 +206,8 @@ export interface CityState {
   timeMode: TimeOfDayMode;
   weather: WeatherType;
   weatherAuto: boolean;
+  activeFestival: FestivalType;
+  festivalTicksLeft: number;
   policies: CityPolicies;
   taxes: TaxRates;
   metrics: CityMetrics;

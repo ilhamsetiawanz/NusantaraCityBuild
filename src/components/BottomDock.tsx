@@ -13,7 +13,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { ActiveTool, BuildingId, RoadType, ToolCategory, ZoneType } from '../types/game';
-import { BUILDING_CATALOG, RAIL_DEF, ROAD_CATALOG, ZONE_INFO, formatRupiah } from '../game/catalog';
+import { BUILDING_CATALOG, RAIL_DEF, ROAD_CATALOG, ROUNDABOUT_DEF, ZONE_INFO, formatRupiah } from '../game/catalog';
 
 interface BottomDockProps {
   activeTool: ActiveTool;
@@ -61,7 +61,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
   const getActiveCategory = (): ToolCategory => {
     if (activeTool.kind === 'inspect') return 'camera';
     if (activeTool.kind === 'bulldoze') return 'bulldoze';
-    if (activeTool.kind === 'road') return 'roads';
+    if (activeTool.kind === 'road' || activeTool.kind === 'roundabout') return 'roads';
     if (activeTool.kind === 'rail') return 'transport';
     if (activeTool.kind === 'zone') return 'zones';
     const cat = BUILDING_CATALOG[activeTool.buildingId].category;
@@ -82,26 +82,41 @@ export const BottomDock: React.FC<BottomDockProps> = ({
     <div className="bottom-dock">
       {openCat && openCat !== 'camera' && openCat !== 'bulldoze' && (
         <div className="sketch-card sub-drawer no-scrollbar">
-          {openCat === 'roads' &&
-            ROAD_ITEMS.map((rId) => {
-              const def = ROAD_CATALOG[rId];
-              const isSelected = activeTool.kind === 'road' && activeTool.roadType === rId;
-              return (
-                <button
-                  key={rId}
-                  onClick={() => onSelectTool({ kind: 'road', roadType: rId })}
-                  className={`sketch-btn sub-item-btn ${isSelected ? 'active' : ''}`}
-                >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', gap: 8, fontSize: 12, fontWeight: 800 }}>
-                    <span>{def.name}</span>
-                    <Route size={14} style={{ flexShrink: 0 }} />
-                  </div>
-                  <div style={{ fontSize: 10, fontWeight: 700, color: '#635343' }}>
-                    {sandbox ? 'Gratis' : `${formatRupiah(def.costPerTile)}/petak`} • {def.lanes} Lajur
-                  </div>
-                </button>
-              );
-            })}
+          {openCat === 'roads' && (
+            <>
+              {ROAD_ITEMS.map((rId) => {
+                const def = ROAD_CATALOG[rId];
+                const isSelected = activeTool.kind === 'road' && activeTool.roadType === rId;
+                return (
+                  <button
+                    key={rId}
+                    onClick={() => onSelectTool({ kind: 'road', roadType: rId })}
+                    className={`sketch-btn sub-item-btn ${isSelected ? 'active' : ''}`}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', gap: 8, fontSize: 12, fontWeight: 800 }}>
+                      <span>{def.name}</span>
+                      <Route size={14} style={{ flexShrink: 0 }} />
+                    </div>
+                    <div style={{ fontSize: 10, fontWeight: 700, color: '#635343' }}>
+                      {sandbox ? 'Gratis' : `${formatRupiah(def.costPerTile)}/petak`} • {def.lanes} Lajur
+                    </div>
+                  </button>
+                );
+              })}
+              <button
+                onClick={() => onSelectTool({ kind: 'roundabout' })}
+                className={`sketch-btn sub-item-btn ${activeTool.kind === 'roundabout' ? 'active' : ''}`}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', gap: 8, fontSize: 12, fontWeight: 800 }}>
+                  <span>{ROUNDABOUT_DEF.name}</span>
+                  <Route size={14} style={{ flexShrink: 0 }} />
+                </div>
+                <div style={{ fontSize: 10, fontWeight: 700, color: '#635343' }}>
+                  {sandbox ? 'Gratis' : formatRupiah(ROUNDABOUT_DEF.cost)} • Urai Macet
+                </div>
+              </button>
+            </>
+          )}
 
           {openCat === 'transport' && (
             <button
@@ -198,6 +213,8 @@ export const BottomDock: React.FC<BottomDockProps> = ({
             {activeTool.kind === 'bulldoze' && 'Mode Bongkar: Ketuk atau seret untuk menghapus'}
             {activeTool.kind === 'road' &&
               `${ROAD_CATALOG[activeTool.roadType].name}: Tarik untuk bangun / upgrade jalan langsung`}
+            {activeTool.kind === 'roundabout' &&
+              `${ROUNDABOUT_DEF.name}: Ketuk petak datar untuk menempatkan bundaran 2×2`}
             {activeTool.kind === 'rail' &&
               'Rel Kereta Api: Tarik jalur rel melintasi daratan, sungai, atau persimpangan jalan'}
             {activeTool.kind === 'zone' &&

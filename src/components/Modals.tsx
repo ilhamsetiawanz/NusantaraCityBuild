@@ -4,11 +4,12 @@ import {
   BiomeId,
   CityPolicies,
   CityState,
+  FestivalType,
   MapSizeOption,
   QualityPreset,
   TaxRates,
 } from '../types/game';
-import { BIOME_CATALOG, formatRupiah } from '../game/catalog';
+import { BIOME_CATALOG, FESTIVAL_CATALOG, formatRupiah } from '../game/catalog';
 
 interface ModalWrapProps {
   title: string;
@@ -394,6 +395,7 @@ interface PoliciesModalProps {
   state: CityState;
   onChangeDistrict: (name: string) => void;
   onTogglePolicy: (key: keyof CityPolicies) => void;
+  onStartFestival: (kind: Exclude<FestivalType, 'none'>) => void;
   onClose: () => void;
 }
 
@@ -401,6 +403,7 @@ export const PoliciesModal: React.FC<PoliciesModalProps> = ({
   state,
   onChangeDistrict,
   onTogglePolicy,
+  onStartFestival,
   onClose,
 }) => {
   const items: Array<{ key: keyof CityPolicies; title: string; desc: string; cost: string }> = [
@@ -486,6 +489,32 @@ export const PoliciesModal: React.FC<PoliciesModalProps> = ({
             </button>
           );
         })}
+      </div>
+
+      <div style={{ borderTop: '1.5px dashed rgba(43,34,26,0.3)', paddingTop: 10 }}>
+        <div style={{ fontSize: 12, fontWeight: 900, marginBottom: 6 }}>
+          Event Musiman Nusantara {state.activeFestival !== 'none' ? `• Sedang Berlangsung (${state.festivalTicksLeft} siklus)` : ''}
+        </div>
+        <div className="grid-3">
+          {(['pasar_malam', 'festival_17an', 'layang_layang'] as const).map((fKey) => {
+            const fDef = FESTIVAL_CATALOG[fKey];
+            const isCurrent = state.activeFestival === fKey;
+            return (
+              <button
+                key={fKey}
+                onClick={() => onStartFestival(fKey)}
+                disabled={state.activeFestival !== 'none'}
+                className={`sketch-btn ${isCurrent ? 'active' : ''}`}
+                style={{ flexDirection: 'column', alignItems: 'flex-start', padding: 8, textAlign: 'left' }}
+              >
+                <span style={{ fontSize: 11, fontWeight: 900 }}>{fDef.name}</span>
+                <span style={{ fontSize: 9.5, color: '#635343' }}>
+                  {state.config.sandbox ? 'Gratis' : formatRupiah(fDef.cost)}
+                </span>
+              </button>
+            );
+          })}
+        </div>
       </div>
     </ModalWrap>
   );
