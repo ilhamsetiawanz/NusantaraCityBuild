@@ -733,19 +733,200 @@ body,
     display: none !important;
   }
   .topbar {
-    padding: max(6px, env(safe-area-inset-top)) 8px 0;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding: max(6px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) 0
+      max(8px, env(safe-area-inset-left));
+  }
+  .topbar::-webkit-scrollbar {
+    display: none;
+  }
+  .topbar-cluster {
+    flex-wrap: nowrap;
+    flex-shrink: 0;
   }
   .leftrail {
-    left: 8px;
-    top: 96px;
+    left: max(8px, env(safe-area-inset-left));
+    top: calc(max(6px, env(safe-area-inset-top)) + 44px);
+    gap: 6px;
   }
   .right-panel {
-    right: 8px;
-    top: 96px;
-    max-width: 215px;
+    right: max(8px, env(safe-area-inset-right));
+    top: calc(max(6px, env(safe-area-inset-top)) + 44px);
+    max-width: 210px;
   }
   .mission-card {
-    width: 205px;
+    width: 200px;
+  }
+  .bottom-dock {
+    padding: 0 max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom))
+      max(8px, env(safe-area-inset-left));
+    gap: 5px;
+  }
+}
+
+/* === MOBILE LANDSCAPE (Short height viewports e.g. 844x390, 740x360) === */
+@media (max-height: 540px) {
+  .desktop-only {
+    display: none !important;
+  }
+  .topbar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding: max(4px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) 0
+      max(8px, env(safe-area-inset-left));
+    gap: 5px;
+  }
+  .topbar::-webkit-scrollbar {
+    display: none;
+  }
+  .topbar-cluster {
+    flex-wrap: nowrap;
+    flex-shrink: 0;
+    gap: 4px;
+  }
+  .city-badge {
+    padding: 3px 9px 3px 4px;
+    gap: 6px;
+  }
+  .city-crest {
+    width: 24px;
+    height: 24px;
+    font-size: 10px;
+  }
+  .city-title {
+    font-size: 11.5px;
+  }
+  .city-sub {
+    display: none;
+  }
+  .stats-strip {
+    padding: 4px 9px;
+    gap: 7px;
+    font-size: 11px;
+  }
+  .time-chip {
+    padding: 4px 8px;
+    font-size: 11px;
+    gap: 4px;
+  }
+  .speed-box {
+    padding: 2px 4px;
+  }
+  .speed-btn {
+    padding: 4px 6px;
+    font-size: 10px;
+  }
+
+  .leftrail {
+    left: max(8px, env(safe-area-inset-left));
+    top: calc(max(4px, env(safe-area-inset-top)) + 40px);
+    gap: 5px;
+  }
+  .rail-row {
+    gap: 4px;
+  }
+  .rail-circle {
+    width: 31px;
+    height: 31px;
+  }
+  .cam-grid {
+    flex-direction: row;
+    flex-wrap: wrap;
+    max-width: 380px;
+    gap: 4px;
+  }
+  .cam-mini {
+    width: 28px;
+    height: 28px;
+    border-radius: 7px;
+  }
+  .cam-center-btn {
+    height: 28px;
+    width: auto;
+    padding: 0 7px;
+    font-size: 9.5px;
+    border-radius: 7px;
+  }
+
+  .right-panel {
+    right: max(8px, env(safe-area-inset-right));
+    top: calc(max(4px, env(safe-area-inset-top)) + 40px);
+    max-width: 190px;
+    gap: 5px;
+  }
+  .mission-card {
+    width: 185px;
+  }
+  .mission-head {
+    padding: 5px 9px;
+    font-size: 11px;
+  }
+  .mission-body {
+    padding: 6px 8px;
+    font-size: 10px;
+    max-height: 110px;
+    overflow-y: auto;
+  }
+
+  .bottom-dock {
+    padding: 0 max(8px, env(safe-area-inset-right)) max(5px, env(safe-area-inset-bottom))
+      max(8px, env(safe-area-inset-left));
+    gap: 4px;
+  }
+  .sub-drawer {
+    padding: 5px;
+    gap: 5px;
+  }
+  .sub-item-btn {
+    min-width: 120px;
+    padding: 4px 8px;
+  }
+  .tool-helper-pill {
+    padding: 3px 9px;
+    font-size: 10px;
+  }
+  .dock-bar {
+    padding: 4px 7px;
+    gap: 4px;
+  }
+  .dock-cat-btn {
+    min-width: 52px;
+    padding: 4px 6px;
+    font-size: 9.5px;
+    gap: 2px;
+    border-radius: 9px;
+  }
+
+  /* Compact Home Screen for Mobile Landscape */
+  .home-overlay {
+    padding: 8px;
+  }
+  .home-card {
+    max-height: 95vh;
+  }
+  .home-hero {
+    padding: 8px 12px;
+  }
+  .home-hero-badge img {
+    width: 36px !important;
+    height: 36px !important;
+  }
+  .home-title {
+    font-size: 16px;
+  }
+  .home-body {
+    padding: 10px 12px;
+    gap: 9px;
+  }
+  .modal-box {
+    max-height: 94vh;
+  }
+  .modal-body {
+    padding: 10px;
+    gap: 9px;
   }
 }
 
@@ -755,14 +936,19 @@ body,
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .stats-strip {
-    gap: 8px;
-    padding: 5px 9px;
+    gap: 7px;
+    padding: 5px 8px;
   }
   .city-sub {
     display: none;
   }
   .rail-circle {
-    width: 34px;
-    height: 34px;
+    width: 33px;
+    height: 33px;
+  }
+  .dock-cat-btn {
+    min-width: 56px;
+    padding: 5px 6px;
+    font-size: 10px;
   }
 }

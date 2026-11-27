@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { AlertTriangle, CheckCircle2, ChevronDown, ChevronUp, Info } from 'lucide-react';
 import { AdvisorMessage, MissionStep, TileData } from '../types/game';
 import { BUILDING_CATALOG, ROAD_CATALOG, ZONE_INFO, formatRupiah } from '../game/catalog';
@@ -28,7 +28,19 @@ export const MissionCard: React.FC<MissionCardProps> = ({
   onClearTile,
   onQuickBuildRoad,
 }) => {
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(() =>
+    typeof window !== 'undefined' && (window.innerHeight <= 540 || window.innerWidth <= 768),
+  );
+
+  useEffect(() => {
+    const onResize = () => {
+      if (window.innerHeight <= 540) {
+        setCollapsed(true);
+      }
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
   const currentMission = missions.find((m) => !m.done);
   const doneCount = missions.filter((m) => m.done).length;
 
